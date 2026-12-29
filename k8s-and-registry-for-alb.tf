@@ -1,9 +1,9 @@
-# Infrastructure for Yandex Cloud Managed Service for Kubernetes cluster and Container Registry
+# Infrastructure for Yandex Cloud Managed Service for Kubernetes cluster and Yandex Cloud Registry
 #
 # RU: https://cloud.yandex.ru/docs/managed-kubernetes/tutorials/alb-ingress-controller-log-options
 # EN: https://cloud.yandex.com/en/docs/managed-kubernetes/tutorials/alb-ingress-controller-log-options
 
-# Set the configuration of Managed Service for Kubernetes cluster, Container Registry, and Cloud Logging
+# Set the configuration of Managed Service for Kubernetes cluster, Yandex Cloud Registry, and Cloud Logging
 locals {
   folder_id     = "" # Your cloud folder ID, same as for provider
   k8s_version   = "" # Desired version of Kubernetes. For available versions, see the documentation main page: https://cloud.yandex.com/en/docs/managed-kubernetes/concepts/release-channels-and-updates.
@@ -91,7 +91,7 @@ resource "yandex_vpc_security_group" "k8s-main-sg" {
   }
 
   egress {
-    description    = "The rule allows all outgoing traffic. Nodes can connect to Yandex Container Registry, Object Storage, Docker Hub, and more."
+    description    = "The rule allows all outgoing traffic. Nodes can connect to Yandex Cloud Registry, Object Storage, Docker Hub, and more."
     protocol       = "ANY"
     v4_cidr_blocks = ["0.0.0.0/0"]
     from_port      = 0
@@ -118,19 +118,28 @@ resource "yandex_iam_service_account" "k8s-sa" {
   name        = local.sa_k8s
 }
 
-# Assign "editor" role to Kubernetes service account
-resource "yandex_resourcemanager_folder_iam_binding" "editor" {
+# Assign "k8s.clusters.agent" role to Kubernetes service account
+resource "yandex_resourcemanager_folder_iam_binding" "k8s-clusters-agent" {
   folder_id = local.folder_id
-  role      = "editor"
+  role      = "k8s.clusters.agent"
   members = [
     "serviceAccount:${yandex_iam_service_account.k8s-sa.id}"
   ]
 }
 
-# Assign "container-registry.images.puller" role to Kubernetes service account
-resource "yandex_resourcemanager_folder_iam_binding" "images-puller" {
+# Assign "vpc.publicAdmin" role to Kubernetes service account
+resource "yandex_resourcemanager_folder_iam_binding" "vpc-public-admin" {
   folder_id = local.folder_id
-  role      = "container-registry.images.puller"
+  role      = "vpc.publicAdmin"
+  members = [
+    "serviceAccount:${yandex_iam_service_account.k8s-sa.id}"
+  ]
+}
+
+# Assign "cloud-registry.artifacts.puller" role to Kubernetes service account
+resource "yandex_resourcemanager_folder_iam_binding" "artifacts-puller" {
+  folder_id = local.folder_id
+  role      = "cloud-registry.artifacts.puller"
   members = [
     "serviceAccount:${yandex_iam_service_account.k8s-sa.id}"
   ]
@@ -156,8 +165,9 @@ resource "yandex_kubernetes_cluster" "k8s-cluster" {
   service_account_id      = yandex_iam_service_account.k8s-sa.id # Cluster service account ID
   node_service_account_id = yandex_iam_service_account.k8s-sa.id # Node group service account ID
   depends_on = [
-    yandex_resourcemanager_folder_iam_binding.editor,
-    yandex_resourcemanager_folder_iam_binding.images-puller
+    yandex_resourcemanager_folder_iam_binding.k8s-clusters-agent,
+    yandex_resourcemanager_folder_iam_binding.vpc-public-admin,
+    yandex_resourcemanager_folder_iam_binding.artifacts-puller
   ]
 }
 
